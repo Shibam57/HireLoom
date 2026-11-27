@@ -1,0 +1,13 @@
+const router = require('express').Router();
+const { protect, requireRole } = require('../middlewares/auth.middleware');
+const { uploadImage, uploadResume } = require('../config/cloudinary');
+const c = require('../controllers/employee.controller');
+router.use(protect, requireRole('employee'));
+router.get('/profile', c.getProfile);
+router.put('/profile', uploadImage.single('profileImage'), c.updateProfile);
+router.post('/resume', uploadResume.single('resume'), c.uploadResume);
+router.post('/saved-jobs/:jobId', c.saveJob);
+router.get('/saved-jobs', c.getSavedJobs);
+router.put('/change-password', c.changePassword);
+router.delete('/account', c.deleteAccount);
+module.exports = router;

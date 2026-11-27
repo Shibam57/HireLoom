@@ -1,0 +1,14 @@
+const router = require('express').Router();
+const { protect, requireRole } = require('../middlewares/auth.middleware');
+const c = require('../controllers/job.controller');
+router.get('/', c.getJobs);
+router.get('/:id', c.getJob);
+router.use(protect);
+router.get('/employer/my-jobs', requireRole('employer'), c.getMyJobs);
+router.get('/employer/analytics', requireRole('employer'), c.getEmployerAnalytics);
+router.post('/', requireRole('employer'), c.createJob);
+router.put('/:id', requireRole('employer'), c.updateJob);
+router.delete('/:id', requireRole('employer'), c.deleteJob);
+router.patch('/:id/toggle-status', requireRole('employer'), c.toggleJobStatus);
+router.get('/employee/recommendations', requireRole('employee'), c.getRecommendedJobs);
+module.exports = router;
