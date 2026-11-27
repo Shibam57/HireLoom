@@ -9,16 +9,18 @@ const connectDB = async () => {
 };
 
 const seed = async () => {
+  if(process.env.NODE_ENV==='production'||process.env.ALLOW_DEMO_SEED!=='true')throw new Error('Demo seed disabled; set ALLOW_DEMO_SEED=true in a development database');
+  if(!process.env.MONGO_URI||!process.env.DEMO_PASSWORD||process.env.DEMO_PASSWORD.length<12||Buffer.byteLength(process.env.DEMO_PASSWORD)>72)throw new Error('MONGO_URI and DEMO_PASSWORD (12–72 bytes) required');
   await connectDB();
-  await Promise.all([Employer.deleteMany(), Employee.deleteMany(), Job.deleteMany()]);
+  if(await Employer.exists({email:'employer@demo.com'})||await Employee.exists({email:'employee@demo.com'}))throw new Error('Demo accounts already exist; no data deleted');
 
   const employer = await Employer.create({
-    fullName: 'John Smith', email: 'employer@demo.com', mobile: '+1234567890', password: 'password123',
+    fullName: 'John Smith', email: 'employer@demo.com', mobile: '9876543210', password: process.env.DEMO_PASSWORD, companyNameLower:'techcorp inc.',
     company: { name: 'TechCorp Inc.', website: 'https://techcorp.com', description: 'Leading software development company.', location: 'San Francisco, CA' },
   });
 
   await Employee.create({
-    fullName: 'Jane Doe', email: 'employee@demo.com', mobile: '+1987654321', password: 'password123',
+    fullName: 'Jane Doe', email: 'employee@demo.com', mobile: '9876543211', password: process.env.DEMO_PASSWORD,
     currentAddress: 'New York, NY', dateOfBirth: new Date('1995-06-15'),
     skills: ['JavaScript','React','Node.js','MongoDB','TypeScript','HTML','CSS'],
     interestDomains: ['Web Development','Full Stack','Frontend'],
@@ -33,12 +35,12 @@ const seed = async () => {
     { employer: employer._id, companyName: 'TechCorp Inc.', title: 'DevOps Engineer', employmentType: 'Full-time', experienceRequired: '3+ years', salaryRange: { min: 90000, max: 130000 }, skills: ['Docker','Kubernetes','AWS','Linux','CI/CD','Terraform'], description: 'Manage our cloud infrastructure and deployment pipelines.', responsibilities: ['Maintain K8s clusters','Automate deployments'], qualifications: ['AWS certified preferred'], location: 'Remote', workMode: 'Remote' },
     { employer: employer._id, companyName: 'TechCorp Inc.', title: 'Data Analyst / Business Intelligence', employmentType: 'Full-time', experienceRequired: '2-4 years', salaryRange: { min: 65000, max: 95000 }, skills: ['Python','SQL','Power BI','Tableau','Excel','Pandas'], description: 'Analyze business data and build dashboards.', responsibilities: ['Build BI dashboards','Data pipeline maintenance'], qualifications: ['SQL proficiency','Python experience'], location: 'Chicago, IL', workMode: 'Hybrid' },
   ];
-  await Job.insertMany(jobs);
+  await Job.insertMany(jobs.map(job=>({...job,skills:job.skills.map(s=>s.toLowerCase())})));
 
   console.log('\n✅ Seed data created!');
-  console.log('📧 Employer: employer@demo.com / password123');
-  console.log('📧 Employee: employee@demo.com / password123\n');
-  process.exit(0);
+  console.log('📧 Employer: employer@demo.com / DEMO_PASSWORD');
+  console.log('📧 Employee: employee@demo.com / DEMO_PASSWORD\n');
+  await mongoose.disconnect();
 };
 
-seed().catch(e => { console.error(e); process.exit(1); });
+seed().catch(async e => { console.error('Seed failed:',e.name); await mongoose.disconnect(); process.exitCode=1; });

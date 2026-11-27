@@ -16,7 +16,7 @@ const create = async ({
       recipientModel, 
       type, title, message, data, link 
     });
-    emitToUser(recipientId.toString(), 'notification', { notification: n.toObject() });
+    emitToUser(recipientId.toString(), 'notification', { notification: n.toObject() }, recipientModel.toLowerCase());
     return n;
   } catch(e) { console.error('Notification error:', e.message); }
 };

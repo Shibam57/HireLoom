@@ -1,119 +1,22 @@
-const { verifyAccessToken } = require("../utils/jwt.utils");
-const Employer = require("../models/Employer.model");
-const Employee = require("../models/Employee.model");
-
-// exports.protect = async (req, res, next) => {
-//   try {
-//     const auth = req.headers.authorization;
-//     if (!auth || !auth.startsWith("Bearer "))
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Not authorized" });
-//     const decoded = verifyAccessToken(auth.split(" ")[1]);
-//     let user =
-//       decoded.role === "employer"
-//         ? await Employer.findById(decoded.id)
-//         : await Employee.findById(decoded.id);
-//     if (!user || !user.isActive)
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "User not found" });
-//     req.user = user;
-//     req.userRole = decoded.role;
-//     next();
-//   } catch (err) {
-//     if (err.name === "TokenExpiredError")
-//       return res
-//         .status(401)
-//         .json({
-//           success: false,
-//           message: "Token expired",
-//           code: "TOKEN_EXPIRED",
-//         });
-//     return res.status(401).json({ success: false, message: "Invalid token" });
-//   }
-// };
-
-
-// exports.requireRole =
-//   (...roles) =>
-//   (req, res, next) => {
-//     if (!roles.includes(req.userRole))
-//       return res.status(403).json({ success: false, message: "Access denied" });
-//     next();
-// };
-
-
-exports.protect = async (req, res, next) => {
-  try {
-    const auth = req.headers.authorization;
-
-    if (!auth || !auth.startsWith("Bearer ")) {
-      return res.status(401).json({
-        success: false,
-
-        message: "Not authorized",
-      });
-    }
-
-    const token = auth.split(" ")[1];
-
-    let decoded;
-
-    try {
-      decoded = verifyAccessToken(token);
-    } catch (err) {
-      if (err.name === "TokenExpiredError") {
-        return res.status(401).json({
-          success: false,
-
-          message: "Token expired",
-
-          code: "TOKEN_EXPIRED",
-        });
-      }
-
-      return res.status(401).json({
-        success: false,
-
-        message: "Invalid token",
-      });
-    }
-
-    const user =
-      decoded.role === "employer"
-        ? await Employer.findById(decoded.id).lean()
-        : await Employee.findById(decoded.id).lean();
-
-    if (!user || !user.isActive) {
-      return res.status(401).json({
-        success: false,
-
-        message: "User not found",
-      });
-    }
-
-    req.user = user;
-
-    req.userRole = decoded.role;
-
+const { verifyAccessToken } = require('../utils/jwt.utils');
+const models = { employer: require('../models/Employer.model'), employee: require('../models/Employee.model') };
+exports.authenticate = async (token) => { const decoded = verifyAccessToken(token); const user = await models[decoded.role].findOne({ _id: decoded.id, isActive: true }).lean(); return user ? { user, role: decoded.role, exp: decoded.exp } : null; };
+exports.protect = async (req, res, next) => { try {
+    const match = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization || '');
+    if (!match)
+        return res.status(401).json({ success: false, message: 'Not authorized' });
+    const auth = await exports.authenticate(match[1]);
+    if (!auth)
+        return res.status(401).json({ success: false, message: 'User not found' });
+    req.user = auth.user;
+    req.userRole = auth.role;
     next();
-  } catch (err) {
-    console.error("Protect Middleware Error:", err);
-
-    return res.status(500).json({
-      success: false,
-
-      message: "Authentication failed",
-    });
-  }
-};
-
-
-exports.requireRole = (...roles) => (req, res, next) => {
-  if (!roles.includes(req.userRole)) return res.status(403).json({ success: false, message: 'Access denied' });
-  next();
-};
-
-
-  
+}
+catch (e) {
+    if (e.name === 'TokenExpiredError')
+        return res.status(401).json({ success: false, message: 'Token expired', code: 'TOKEN_EXPIRED' });
+    if (e.name === 'JsonWebTokenError' || e.name === 'NotBeforeError')
+        return res.status(401).json({ success: false, message: 'Invalid token' });
+    next(e);
+} };
+exports.requireRole = (...roles) => (req, res, next) => roles.includes(req.userRole) ? next() : res.status(403).json({ success: false, message: 'Access denied' });

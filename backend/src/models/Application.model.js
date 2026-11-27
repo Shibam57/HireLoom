@@ -25,6 +25,8 @@ const applicationSchema = new mongoose.Schema(
       enum: ["Pending", "Shortlisted", "Hired", "Rejected"],
       default: "Pending",
     },
+    analysisSource: {type:String,enum:['resumeText','profile'],default:'profile'},
+    analysisStatus: {type:String,enum:['pending','completed','failed'],default:'pending'},
     atsScore: { type: Number, default: 0 },
     semanticScore: { type: Number, default: 0 },
     skillsMatchScore: { type: Number, default: 0 },

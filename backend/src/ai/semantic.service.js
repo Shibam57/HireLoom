@@ -2,8 +2,8 @@ const natural = require("natural");
 let openai = null;
 try {
   const OpenAI = require("openai");
-  if (process.env.OPENAI_API_KEY)
-    openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  if (process.env.OPENAI_API_KEY && process.env.ENABLE_OPENAI_ANALYSIS === "true")
+    openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 15000, maxRetries: 0 });
 } catch (e) {}
 
 const tokenizer = new natural.WordTokenizer();
@@ -56,17 +56,18 @@ const keywordSimilarity = (t1, t2) => {
     ["ios", "mobile"],
     ["data analyst", "business intelligence"],
   ];
-  const combined = (t1 + " " + t2).toLowerCase();
+  const left=t1.toLowerCase(), right=t2.toLowerCase();
   for (const [a, b] of pairs) {
-    if (combined.includes(a) && combined.includes(b)) score += 0.05;
+    if ((left.includes(a)&&right.includes(b))||(left.includes(b)&&right.includes(a))) score += 0.05;
   }
   return Math.min(1, score);
 };
 
 exports.semanticSimilarity = async (t1, t2) => {
+  if(!t1.trim()||!t2.trim())return 0;
   if (openai) {
     const [e1, e2] = await Promise.all([getEmbedding(t1), getEmbedding(t2)]);
-    if (e1 && e2) return cosineSimilarity(e1, e2);
+    if (e1 && e2) return Math.max(0,Math.min(1,cosineSimilarity(e1, e2)));
   }
   return keywordSimilarity(t1, t2);
 };
@@ -83,7 +84,7 @@ exports.calculateATSScore = (resumeText, job) => {
   ]
     .join(" ")
     .toLowerCase();
-  const jobKws = tokenizer.tokenize(jobText).filter((t) => t.length > 3);
+  const jobKws = [...new Set(tokenizer.tokenize(jobText).filter((t) => t.length > 3))];
   const resumeKws = new Set(tokenizer.tokenize(rl));
   const matched = jobKws.filter((k) => resumeKws.has(k));
   const kwScore = jobKws.length ? (matched.length / jobKws.length) * 40 : 0;
@@ -134,14 +135,15 @@ exports.extractResumeInfo = async (text) => {
           {
             role: "user",
             content:
-              'Extract from resume, return ONLY JSON {skills:[],experience:"",education:"",certifications:[],keywords[]}: ' +
+              'Extract from resume, return ONLY JSON {skills:[],experience:"",education:"",certifications:[],keywords:[]}: ' +
               text.substring(0, 3000),
           },
         ],
       });
-      return JSON.parse(
-        r.choices[0].message.content.replace(/```json|```/g, "").trim(),
-      );
+      const value=JSON.parse(r.choices[0].message.content.replace(/```json|```/g, "").trim());
+      if(!value||typeof value!=="object")throw new Error("Invalid AI result");
+      const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==="string").slice(0,100):[];
+      return {skills:strings(value.skills),experience:typeof value.experience==="string"?value.experience:"",education:typeof value.education==="string"?value.education:"",certifications:strings(value.certifications),keywords:strings(value.keywords)};
     } catch {}
   }
   const techSkills = [
@@ -190,14 +192,15 @@ exports.matchEmployeeToJobs = async (employee, jobs) => {
   ]
     .filter(Boolean)
     .join(" ");
-  const scored = await Promise.all(
-    jobs.map(async (job) => {
+  const scored = [];
+  const profileEmbedding=await getEmbedding(profileText);
+  for(const job of jobs){
       const jobText =
         job.title + " " + job.description + " " + (job.skills || []).join(" ");
-      const score = await semanticSimilarity(profileText, jobText);
-      return { job, score };
-    }),
-  );
+      const embedding=profileEmbedding?await getEmbedding(jobText):null;
+      const score=profileEmbedding&&embedding?Math.max(0,Math.min(1,cosineSimilarity(profileEmbedding,embedding))):keywordSimilarity(profileText,jobText);
+      scored.push({job,score});
+  }
   return scored.sort((a, b) => b.score - a.score);
 };
 
@@ -227,7 +230,7 @@ exports.generateRecommendation = async (
               matchedSkills.join(",") +
               ". Missing: " +
               missing.join(",") +
-              ". Give 2-sentence hiring recommendation.",
+              ". Give a 2-sentence skills-gap summary for human review. Do not recommend hiring or rejecting.",
           },
         ],
       });
@@ -236,7 +239,7 @@ exports.generateRecommendation = async (
   }
   if (atsScore >= 75)
     return (
-      "Strong candidate (" +
+      "Strong skills match (" +
       atsScore +
       "% ATS). Skills align well with requirements."
     );
@@ -246,7 +249,7 @@ exports.generateRecommendation = async (
       atsScore +
       "%). Missing: " +
       missing.slice(0, 3).join(", ") +
-      ". Consider for interview."
+      ". Review the underlying qualifications manually."
     );
   return (
     "Low match (" +

@@ -3,10 +3,10 @@ const bcrypt = require("bcryptjs");
 const employerSchema = new mongoose.Schema(
   {
     fullName: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim:true },
     mobile: { type: String, required: true },
     password: { type: String, required: true, select: false },
-    role: { type: String, default: "employer" },
+    role: { type: String, enum:["employer"], default: "employer" },
     company: {
       name: { type: String, required: true },
       website: String,

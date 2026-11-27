@@ -15,8 +15,8 @@ const jobSchema = new mongoose.Schema(
     },
     experienceRequired: String,
     salaryRange: {
-      min: Number,
-      max: Number,
+      min: {type:Number,min:0},
+      max: {type:Number,min:0},
       currency: { type: String, default: "USD" },
     },
     skills: [String],
@@ -36,6 +36,8 @@ const jobSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+jobSchema.set('toJSON',{transform:(doc,obj)=>{delete obj.embedding;return obj;}});
+jobSchema.index({ employer:1,createdAt:-1 });
 jobSchema.index({ title: "text", description: "text", skills: "text" });
 jobSchema.index({ status: 1, createdAt: -1 });
 module.exports = mongoose.model("Job", jobSchema);
