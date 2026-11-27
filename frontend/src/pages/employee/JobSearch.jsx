@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { Search, Filter, X } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Search, X } from "lucide-react";
 import EmployeeSidebar from "../../components/employee/Sidebar";
 import JobCard from "../../components/common/JobCard";
 import { jobsAPI, employeeAPI } from "../../services/api";
-import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 
 const JobSearch = () => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [savedJobs, setSavedJobs] = useState([]);
   const [pagination, setPagination] = useState({});
   const [page, setPage] = useState(1);
@@ -22,7 +23,9 @@ const JobSearch = () => {
     salaryMax: "",
   });
 
-  const fetchJobs = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    const fetchJobs = async () => {
     setLoading(true);
     try {
       const params = {
@@ -31,18 +34,19 @@ const JobSearch = () => {
         ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
       };
       const res = await jobsAPI.getJobs(params);
+      if (!active) return;
       setJobs(res.data.jobs);
       setPagination(res.data.pagination);
     } catch {
-      toast.error("Failed to load");
+      if (active) { setJobs([]); setPagination({}); setLoadError(true); }
     } finally {
-      setLoading(false);
+      if (active) setLoading(false);
     }
-  }, [page, filters]);
-
-  useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
+    };
+    setLoading(true); setLoadError(false);
+    const timer = setTimeout(fetchJobs, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [page, filters, reload]);
   useEffect(() => {
     employeeAPI
       .getSavedJobs()
@@ -52,10 +56,8 @@ const JobSearch = () => {
 
   const handleSave = async (id) => {
     try {
-      await employeeAPI.saveJob(id);
-      setSavedJobs((p) =>
-        p.includes(id) ? p.filter((x) => x !== id) : [...p, id],
-      );
+      const res = await employeeAPI.saveJob(id);
+      setSavedJobs(res.data.savedJobs);
     } catch {
       toast.error("Failed to save");
     }
@@ -144,7 +146,7 @@ const JobSearch = () => {
               value={filters.salaryMin}
               onChange={hf}
               className="input-field"
-              placeholder="Min Salary ($)"
+              min="0" placeholder="Min Salary (amount)"
             />
             <div className="flex gap-2">
               <input
@@ -153,11 +155,11 @@ const JobSearch = () => {
                 value={filters.salaryMax}
                 onChange={hf}
                 className="input-field"
-                placeholder="Max Salary ($)"
+                min="0" placeholder="Max Salary (amount)"
               />
               {hasFilters && (
                 <button
-                  onClick={clearFilters}
+                  onClick={clearFilters} aria-label="Clear filters"
                   className="px-3 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex-shrink-0"
                 >
                   <X className="w-4 h-4" />
@@ -170,7 +172,7 @@ const JobSearch = () => {
           <div className="flex justify-center py-12">
             <div className="w-8 h-8 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin" />
           </div>
-        ) : jobs.length === 0 ? (
+        ) : loadError ? <div className="card">Could not load jobs. <button className="btn-secondary" onClick={() => setReload(n => n + 1)}>Retry</button></div> : jobs.length === 0 ? (
           <div className="card text-center py-12 text-gray-400">
             No jobs found. Try different filters.
           </div>

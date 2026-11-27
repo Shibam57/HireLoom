@@ -2,17 +2,6 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
-import {
   Briefcase,
   Users,
   CheckCircle,
@@ -39,7 +28,6 @@ const StatCard = ({ icon: Icon, label, value, color, bg }) => (
   </div>
 );
 
-const COLORS = ["#3b82f6", "#10b981", "#8b5cf6", "#ef4444"];
 
 const EmployerDashboard = () => {
   const { user } = useSelector((s) => s.auth);
@@ -63,14 +51,6 @@ const EmployerDashboard = () => {
       .finally(() => setLoading(false));
   }, []);
 
-  // const pieData = analytics
-  //   ? [
-  //       { name: "Pending", value: analytics.Pending || 0 },
-  //       { name: "Hired", value: analytics.Hired || 0 },
-  //       { name: "Shortlisted", value: analytics.Shortlisted || 0 },
-  //       { name: "Rejected", value: analytics.Rejected || 0 },
-  //     ]
-  //   : [];
 
   const sb = (s) => {
     const m = {
@@ -86,7 +66,7 @@ const EmployerDashboard = () => {
     <div className="flex">
       <EmployerSidebar />
       <main className="page-wrapper flex-1 p-8">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap gap-4 items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold">
               Welcome back, {user?.fullName?.split(" ")[0]}!
@@ -149,54 +129,7 @@ const EmployerDashboard = () => {
                 bg="bg-red-50"
               />
             </div>
-            {/* <div className="grid lg:grid-cols-2 gap-6 mb-8"> */}
-              {/* <div className="card">
-                <h2 className="text-base font-semibold mb-4">Job Status</h2>
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart
-                    data={[
-                      { name: "Active", jobs: analytics?.activeJobs || 0 },
-                      { name: "Closed", jobs: analytics?.closedJobs || 0 },
-                    ]}
-                    barSize={40}
-                  >
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
-                    <Tooltip />
-                    <Bar dataKey="jobs" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div> */}
-              {/* <div className="card">
-                <h2 className="text-base font-semibold mb-4">
-                  Applicant Breakdown
-                </h2>
-                {analytics?.totalApplicants > 0 ? (
-                  <ResponsiveContainer width="100%" height={200}>
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={70}
-                        dataKey="value"
-                        label={({ name, value }) => name + ": " + value}
-                        labelLine={false}
-                      >
-                        {pieData.map((_, i) => (
-                          <Cell key={i} fill={COLORS[i]} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex items-center justify-center h-48 text-gray-400 text-sm">
-                    No applicants yet
-                  </div>
-                )}
-              </div> */}
-            {/* </div> */}
+            
             <div className="grid lg:grid-cols-2 gap-6">
               <div className="card">
                 <div className="flex items-center justify-between mb-4">

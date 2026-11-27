@@ -1,77 +1,43 @@
-// import { io } from "socket.io-client";
-// let socket = null;
-// export const connectSocket = (userId, role) => {
-//   // if (socket?.connected) return socket;
-//   if (socket && !socket.connected) {
-//     socket.connect();
-//     return socket;
-//   }
-//   socket = io(process.env.REACT_APP_SOCKET_URL || "http://localhost:5000", {
-//     withCredentials: true,
-//     reconnection: true,
-//     reconnectionAttempts: 5,
-//     reconnectionDelay: 1000,
-//   });
-//   socket.on("connect", () => socket.emit("join", { userId, role }));
-//   return socket;
-// };
-// export const disconnectSocket = () => {
-//   if (socket) {
-//     socket.disconnect();
-//     socket = null;
-//   }
-// };
-// export const getSocket = () => socket;
-
-
 import { io } from 'socket.io-client';
-
+import { API_URL, refreshAccessToken } from './api';
+import { getToken, tokenExpiresSoon } from './session';
 let socket = null;
-
-export const connectSocket = (userId, role) => {
-
-  if (socket && socket.connected) {
-    return socket;
-  }
-
-  if (socket && !socket.connected) {
-    socket.connect();
-    return socket;
-  }
-
-  socket = io(
-    process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000',
-    {
-      withCredentials: true,
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-    }
-  );
-
-  socket.off('connect');
-
-  socket.on('connect', () => {
-    console.log('Socket connected:', socket.id);
-
-    socket.emit('join', {
-      userId,
-      role,
-    });
+let retryTimer;
+const socketURL = (process.env.REACT_APP_SOCKET_URL || API_URL.replace(/\/api$/, '')).replace(/\/+$/, '');
+function reconnectWithToken() {
+  if (!socket || !getToken()) return;
+  socket.disconnect();
+  socket.connect();
+}
+function recover(connection) {
+  if (socket !== connection || !getToken() || !tokenExpiresSoon(getToken())) return;
+  clearTimeout(retryTimer);
+  refreshAccessToken().catch(error => {
+    if (socket === connection && !error.response) retryTimer = setTimeout(() => recover(connection), 10000);
   });
-
-  socket.on('disconnect', () => {
-    console.log('Socket disconnected');
+}
+export function connectSocket() {
+  if (socket || !getToken()) return socket;
+  const connection = io(socketURL, {
+    autoConnect: false,
+    auth: callback => callback({ token: getToken() }),
+    withCredentials: true,
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
   });
-
-  return socket;
-};
-
-export const disconnectSocket = () => {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
-};
-
+  socket = connection;
+  connection.on('disconnect', reason => { if (reason === 'io server disconnect') recover(connection); });
+  connection.on('connect_error', () => recover(connection));
+  window.addEventListener('hireloom:token', reconnectWithToken);
+  window.addEventListener('hireloom:session-ended', disconnectSocket);
+  connection.connect();
+  return connection;
+}
+export function disconnectSocket() {
+  clearTimeout(retryTimer);
+  window.removeEventListener('hireloom:token', reconnectWithToken);
+  window.removeEventListener('hireloom:session-ended', disconnectSocket);
+  if (socket) { socket.removeAllListeners(); socket.disconnect(); socket = null; }
+}
 export const getSocket = () => socket;

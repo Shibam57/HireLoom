@@ -1,29 +1,39 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, ChevronDown } from 'lucide-react';
+import { analysisScore } from "../../utils/format";
 import EmployerSidebar from '../../components/employer/Sidebar';
 import { applicationsAPI } from '../../services/api';
+import Pagination from "../../components/common/Pagination";
 import { toast } from 'react-toastify';
 
 const Applications = () => {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ pages: 0, total: 0 });
+  const sequence = useRef(0);
   const [statusFilter, setStatusFilter] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
 
-  const fetch = async () => {
+  const fetch = useCallback(async () => {
+    const request = ++sequence.current;
+    setLoading(true); setLoadError(false);
     try {
-      const res = await applicationsAPI.getEmployerApplications({ status: statusFilter || undefined });
-      setApps(res.data.applications);
-    } catch { toast.error('Failed to load'); }
-    finally { setLoading(false); }
-  };
+      const res = await applicationsAPI.getEmployerApplications({ status: statusFilter || undefined, limit: 20, page });
+      if (request !== sequence.current) return;
+      setApps(res.data.applications); setPagination(res.data.pagination);
+      if (page > Math.max(1, res.data.pagination.pages)) setPage(Math.max(1, res.data.pagination.pages));
+    } catch { if (request === sequence.current) { setLoadError(true); setApps([]); } }
+    finally { if (request === sequence.current) setLoading(false); }
+  }, [page, statusFilter]);
 
-  useEffect(() => { fetch(); }, [statusFilter]);
+  useEffect(() => { fetch(); return () => { sequence.current++; }; }, [fetch]);
 
   const updateStatus = async (id, status) => {
+    if (updatingId) return;
     setUpdatingId(id);
-    try { await applicationsAPI.updateStatus(id, { status }); toast.success('Status updated'); fetch(); }
+    try { await applicationsAPI.updateStatus(id, { status }); toast.success('Status updated'); await fetch(); }
     catch { toast.error('Failed to update'); }
     finally { setUpdatingId(null); }
   };
@@ -36,15 +46,15 @@ const Applications = () => {
       <main className="page-wrapper flex-1 p-8">
         <div className="mb-6">
           <h1 className="text-2xl font-bold">All Applications</h1>
-          <p className="text-gray-500 mt-1">{apps.length} application{apps.length!==1?'s':''}</p>
+          <p className="text-gray-500 mt-1">{pagination.total} application{pagination.total!==1?'s':''}</p>
         </div>
         <div className="flex gap-2 mb-6 flex-wrap">
           {['','Pending','Shortlisted','Hired','Rejected'].map(s => (
-            <button key={s} onClick={() => setStatusFilter(s)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${statusFilter===s?'bg-blue-600 text-white':'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{s||'All'}</button>
+            <button key={s} disabled={!!updatingId} onClick={() => { setStatusFilter(s); setPage(1); }} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${statusFilter===s?'bg-blue-600 text-white':'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{s||'All'}</button>
           ))}
         </div>
         {loading ? <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"/></div>
-        : apps.length === 0 ? <div className="card text-center py-12 text-gray-400">No applications found.</div>
+        : loadError ? <div className="card">Could not load applications. <button className="btn-secondary" onClick={fetch}>Retry</button></div> : apps.length === 0 ? <div className="card text-center py-12 text-gray-400">No applications found.</div>
         : (
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
             <table className="w-full text-sm">
@@ -57,8 +67,8 @@ const Applications = () => {
                 {apps.map(a => (
                   <tr key={a._id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-gray-900">{a.employee?.fullName}</p>
-                      <p className="text-xs text-gray-500">{a.employee?.email}</p>
+                      <p className="font-medium text-gray-900">{a.employee?.fullName || a.applicantDetails?.fullName}</p>
+                      <p className="text-xs text-gray-500">{a.employee?.email || a.applicantDetails?.email}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-gray-900 text-xs">{a.job?.title}</p>
@@ -66,22 +76,22 @@ const Applications = () => {
                     </td>
                     <td className="px-4 py-3">
                       <span className={`font-bold text-sm ${a.atsScore>=75?'text-green-600':a.atsScore>=50?'text-yellow-600':'text-red-600'}`}>
-                        {a.atsScore > 0 ? a.atsScore+'%' : '—'}
+                        {analysisScore(a, 'atsScore')}
                       </span>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`font-bold text-sm ${a.semanticScore>=70?'text-green-600':a.semanticScore>=40?'text-yellow-600':'text-gray-500'}`}>
-                        {a.semanticScore > 0 ? a.semanticScore+'%' : '—'}
+                        {analysisScore(a, 'semanticScore')}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="text-sm text-gray-600">{a.skillsMatchScore > 0 ? a.skillsMatchScore+'%' : '—'}</span>
+                      <span className="text-sm text-gray-600">{analysisScore(a, 'skillsMatchScore')}</span>
                     </td>
                     <td className="px-4 py-3">{sb(a.status)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        {/* <Link to={'/employer/applications/' + a._id} className="p-1.5 rounded hover:bg-gray-100 text-gray-500"><Eye className="w-4 h-4"/></Link> */}
-                        <select value={a.status} onChange={e => updateStatus(a._id, e.target.value)} disabled={updatingId===a._id}
+                        {a.job?._id && <Link to={"/employer/applications/job/" + a.job._id} className="text-blue-600 text-xs underline">View</Link>}
+                        <select value={a.status} onChange={e => updateStatus(a._id, e.target.value)} disabled={!!updatingId}
                           className="text-xs border border-gray-200 rounded px-2 py-1 bg-white text-gray-600 focus:outline-none focus:ring-1 focus:ring-blue-500">
                           {['Pending','Shortlisted','Hired','Rejected'].map(s => <option key={s}>{s}</option>)}
                         </select>
@@ -93,6 +103,7 @@ const Applications = () => {
             </table>
           </div>
         )}
+      <Pagination page={page} pages={pagination.pages} onChange={setPage} disabled={loading || !!updatingId} />
       </main>
     </div>
   );

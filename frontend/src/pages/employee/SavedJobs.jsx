@@ -7,14 +7,12 @@ import { Bookmark } from "lucide-react";
 
 const SavedJobs = () => {
   const [saved, setSaved] = useState([]);
-  const [savedIds, setSavedIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetch = async () => {
     try {
       const res = await employeeAPI.getSavedJobs();
       setSaved(res.data.savedJobs);
-      setSavedIds(res.data.savedJobs.map((j) => j._id));
     } catch {
       toast.error("Failed to load");
     } finally {
@@ -28,8 +26,8 @@ const SavedJobs = () => {
 
   const handleSave = async (id) => {
     try {
-      await employeeAPI.saveJob(id);
-      fetch();
+      const res = await employeeAPI.saveJob(id);
+      setSaved(previous => previous.filter(job => res.data.savedJobs.includes(job._id)));
     } catch {
       toast.error("Failed");
     }
@@ -58,7 +56,7 @@ const SavedJobs = () => {
                 key={j._id}
                 job={j}
                 onSave={handleSave}
-                isSaved={savedIds.includes(j._id)}
+                isSaved
               />
             ))}
           </div>

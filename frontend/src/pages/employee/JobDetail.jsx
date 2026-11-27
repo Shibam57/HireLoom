@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   MapPin,
   Clock,
-  DollarSign,
   Calendar,
   Send,
   Upload,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import EmployeeSidebar from "../../components/employee/Sidebar";
 import { jobsAPI, applicationsAPI } from "../../services/api";
+import { formatSalary, isJobOpen, resumeError } from "../../utils/format";
 import { toast } from "react-toastify";
 
 const JobDetail = () => {
@@ -24,6 +24,7 @@ const JobDetail = () => {
   const [applying, setApplying] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [resume, setResume] = useState(null);
+  const [resumeText, setResumeText] = useState("");
   const [form, setForm] = useState({
     fullName: "",
     email: "",
@@ -33,31 +34,15 @@ const JobDetail = () => {
   });
   const [alreadyApplied, setAlreadyApplied] = useState(false);
 
-  // useEffect(() => {
-  //   jobsAPI
-  //     .getJob(id)
-  //     .then((r) => {
-  //       setJob(r.data.job);
-  //       if (user)
-  //         setForm({
-  //           fullName: user.fullName || "",
-  //           email: user.email || "",
-  //           mobile: user.mobile || "",
-  //           currentAddress: user.currentAddress || "",
-  //           dateOfBirth: user.dateOfBirth
-  //             ? new Date(user.dateOfBirth).toISOString().split("T")[0]
-  //             : "",
-  //         });
-  //     })
-  //     .catch(() => toast.error("Job not found"))
-  //     .finally(() => setLoading(false));
-  // }, [id]);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true); setJob(null); setAlreadyApplied(false); setShowForm(false); setResume(null); setResumeText("");
     const fetchJobData = async () => {
       try {
         const res = await jobsAPI.getJob(id);
 
+        if (!active) return;
         setJob(res.data.job);
 
         if (user) {
@@ -71,19 +56,19 @@ const JobDetail = () => {
               : "",
           });
 
-          // Check from database
           const appliedRes = await applicationsAPI.checkApplied(id);
 
-          setAlreadyApplied(appliedRes.data.applied);
+          if (active) setAlreadyApplied(appliedRes.data.applied);
         }
       } catch (err) {
-        toast.error("Job not found");
+        if (active) { setJob(null); toast.error(err.response?.data?.message || "Unable to load job"); }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchJobData();
+    return () => { active = false; };
   }, [id, user]);
 
   const handleApply = async (e) => {
@@ -92,12 +77,16 @@ const JobDetail = () => {
       toast.error("Please upload a resume");
       return;
     }
+    const validation = resumeError(resume);
+    if (validation) { toast.error(validation); return; }
+    if (!isJobOpen(job) || alreadyApplied || applying) return;
     setApplying(true);
     try {
       const fd = new FormData();
       Object.entries(form).forEach(([k, v]) => fd.append(k, v));
       if (resume) fd.append("resume", resume);
-      else if (user?.resume?.url) fd.append("resumeUrl", user.resume.url);
+      if (resumeText.trim()) fd.append("resumeText", resumeText.trim());
+
       await applicationsAPI.apply(id, fd);
       toast.success("Application submitted!");
       setShowForm(false);
@@ -109,8 +98,7 @@ const JobDetail = () => {
     }
   };
 
-  const fmt = (n) =>
-    n ? "₹" + new Intl.NumberFormat("en-US").format(n) : null;
+  const salary = formatSalary(job?.salaryRange);
 
   if (loading)
     return (
@@ -161,12 +149,12 @@ const JobDetail = () => {
                   </span>
                   <span className="flex items-center gap-1.5">
                     <Calendar className="w-4 h-4" />
-                    Experience: {job.experienceRequired?(`${job.experienceRequired} Years`):"Freshers Only"}
+                    Experience: {job.experienceRequired && job.experienceRequired !== "0" ? job.experienceRequired : "Freshers welcome"}
                   </span>
-                  {job.salaryRange?.min && (
+                  {salary && (
                     <span className="flex items-center gap-1.5">
                       {/* <DollarSign className="w-4 h-4" /> */}
-                      {fmt(job.salaryRange.min)} - {fmt(job.salaryRange.max)}
+                      {salary}
                     </span>
                   )}
                   {job.deadline && (
@@ -184,9 +172,9 @@ const JobDetail = () => {
                   {job.workMode}
                 </span>
                 <span
-                  className={`badge ${job.status === "Active" ? "badge-green" : "badge-red"}`}
+                  className={`badge ${isJobOpen(job) ? "badge-green" : "badge-red"}`}
                 >
-                  {job.status}
+                  {isJobOpen(job) ? "Active" : "Closed"}
                 </span>
               </div>
             </div>
@@ -198,16 +186,7 @@ const JobDetail = () => {
               ))}
             </div>
             {
-              // job.status === "Active" && !showForm && (
-              //   <button
-              //     onClick={() => setShowForm(true)}
-              //     className="mt-4 btn-primary flex items-center gap-2"
-              //   >
-              //     <Send className="w-4 h-4" />
-              //     Apply Now
-              //   </button>
-              // )
-              job.status === "Active" &&
+              isJobOpen(job) &&
                 !showForm &&
                 (alreadyApplied ? (
                   <button
@@ -309,7 +288,7 @@ const JobDetail = () => {
                     <div className="flex items-center gap-3">
                       <div className="flex items-center gap-2 text-green-600 text-sm">
                         <CheckCircle className="w-4 h-4" />
-                        Resume on file
+                        {resume ? resume.name : "Resume on file"}
                       </div>
                       <label className="btn-secondary text-xs cursor-pointer">
                         <input
@@ -339,6 +318,11 @@ const JobDetail = () => {
                     </label>
                   )}
                 </div>
+                <div>
+                  <label htmlFor="resume-text" className="block text-sm font-medium text-gray-700 mb-1">Resume text (optional)</label>
+                  <textarea id="resume-text" className="input-field" rows={4} maxLength={50000} value={resumeText} onChange={e => setResumeText(e.target.value)} placeholder="Paste relevant resume text for matching" />
+                  <p className="text-xs text-gray-500 mt-1">The backend does not extract text from uploaded documents automatically. If omitted, matching uses your profile. Include only information you want processed for this application.</p>
+                </div>
                 <div className="flex gap-3">
                   <button
                     type="submit"
@@ -354,7 +338,7 @@ const JobDetail = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowForm(false)}
+                    onClick={() => setShowForm(false)} disabled={applying}
                     className="btn-secondary"
                   >
                     Cancel

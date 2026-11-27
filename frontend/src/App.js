@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { useDispatch, useSelector } from 'react-redux';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { getMe } from './redux/slices/authSlice';
+import { getMe, sessionEnded } from './redux/slices/authSlice';
 
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/auth/LoginPage';
@@ -30,8 +30,10 @@ function App() {
   const dispatch = useDispatch();
   const { initialized } = useSelector(s => s.auth);
   useEffect(() => {
-    if (localStorage.getItem('accessToken')) dispatch(getMe());
-    else dispatch({ type: 'auth/getMe/rejected' });
+    const end = () => dispatch(sessionEnded());
+    window.addEventListener('hireloom:session-ended', end);
+    dispatch(getMe());
+    return () => window.removeEventListener('hireloom:session-ended', end);
   }, [dispatch]);
   if (!initialized) return <LoadingSpinner fullScreen />;
   return (
@@ -42,6 +44,7 @@ function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/employer" element={<ProtectedRoute role="employer" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<EmployerDashboard />} />
           <Route path="jobs" element={<EmployerJobs />} />
           <Route path="jobs/post" element={<PostJob />} />
@@ -51,6 +54,7 @@ function App() {
           <Route path="profile" element={<EmployerProfile />} />
         </Route>
         <Route path="/employee" element={<ProtectedRoute role="employee" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<EmployeeDashboard />} />
           <Route path="jobs" element={<JobSearch />} />
           <Route path="jobs/:id" element={<JobDetail />} />

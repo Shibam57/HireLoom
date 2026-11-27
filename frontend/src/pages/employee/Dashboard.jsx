@@ -2,18 +2,16 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
-  Zap,
   Search,
   FileText,
   TrendingUp,
   Clock,
   CheckCircle,
-  XCircle,
 } from "lucide-react";
 import EmployeeSidebar from "../../components/employee/Sidebar";
 import NotificationBell from "../../components/common/NotificationBell";
 import JobCard from "../../components/common/JobCard";
-import { jobsAPI, applicationsAPI } from "../../services/api";
+import { jobsAPI, getAllMyApplications } from "../../services/api";
 import { toast } from "react-toastify";
 
 const StatCard = ({ icon: Icon, label, value, color, bg }) => (
@@ -45,14 +43,14 @@ const EmployeeDashboard = () => {
   useEffect(() => {
     Promise.all([
       jobsAPI.getRecommendations(),
-      applicationsAPI.getMyApplications({ limit: 5 }),
+      getAllMyApplications(),
     ])
       .then(([rRes, aRes]) => {
         setRecommended(rRes.data.jobs);
-        setRecentApps(aRes.data.applications);
-        const apps = aRes.data.applications;
+        setRecentApps(aRes.slice(0, 5));
+        const apps = aRes;
         setAppStats({
-          total: aRes.data.pagination?.total || apps.length,
+          total: apps.length,
           pending: apps.filter((a) => a.status === "Pending").length,
           shortlisted: apps.filter((a) => a.status === "Shortlisted").length,
           hired: apps.filter((a) => a.status === "Hired").length,
@@ -76,7 +74,7 @@ const EmployeeDashboard = () => {
     <div className="flex">
       <EmployeeSidebar />
       <main className="page-wrapper flex-1 p-8">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap gap-4 items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold">
               Welcome, {user?.fullName?.split(" ")[0]}!

@@ -6,15 +6,11 @@ import EmployerSidebar from "../../components/employer/Sidebar";
 import { jobsAPI } from "../../services/api";
 import { toast } from "react-toastify";
 
-const PostJob = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const isEdit = !!id;
-  const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({
+const emptyForm = () => ({
     title: "",
     employmentType: "Full-time",
     experienceRequired: "",
+    currency: "INR",
     salaryMin: "",
     salaryMax: "",
     skills: "",
@@ -26,62 +22,29 @@ const PostJob = () => {
     deadline: "",
   });
 
-//   useEffect(() => {
-//     if (isEdit) {
-//       jobsAPI
-//         .getJob(id)
-//         .then((res) => {
-//           const j = res.data.job;
-//           setForm({
-//             title: j.title || "",
-//             employmentType: j.employmentType || "Full-time",
-//             experienceRequired: j.experienceRequired || "",
-//             salaryMin: j.salaryRange?.min || "",
-//             salaryMax: j.salaryRange?.max || "",
-//             skills: j.skills?.join(", ") || "",
-//             description: j.description || "",
-//             responsibilities: j.responsibilities?.join("\n") || "",
-//             qualifications: j.qualifications?.join("\n") || "",
-//             location: j.location || "",
-//             workMode: j.workMode || "Remote",
-//             deadline: j.deadline
-//               ? new Date(j.deadline).toISOString().split("T")[0]
-//               : "",
-//           });
-//         })
-//         .catch(() => toast.error("Failed to load job"));
-//     }
-//   }, [id]);
+const PostJob = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const isEdit = !!id;
+  const userId = useSelector(s => s.auth.user?._id);
+  const [fetching, setFetching] = useState(!!id);
+  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(emptyForm);
 
-//   const hc = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-//   const handleSubmit = async (e) => {
-//     e.preventDefault();
-//     setLoading(true);
-//     try {
-//       if (isEdit) {
-//         await jobsAPI.updateJob(id, form);
-//         toast.success("Job updated!");
-//       } else {
-//         await jobsAPI.createJob(form);
-//         toast.success("Job posted!");
-//       }
-//       navigate("/employer/jobs");
-//     } catch (err) {
-//       toast.error(err.response?.data?.message || "Failed to save job");
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
+
   useEffect(() => {
+  let active = true;
   if (isEdit) {
+    setFetching(true);
     jobsAPI
       .getJob(id)
       .then((res) => {
 
         const j = res.data.job;
+        if (!active) return;
+        if ((j.employer?._id || j.employer) !== userId) throw new Error("Not your job");
 
-        // safer array normalization
         const normalizeToString = (value, separator = ", ") => {
 
           if (!value) return "";
@@ -89,7 +52,7 @@ const PostJob = () => {
           if (Array.isArray(value)) {
 
             return value
-              .flatMap((item) => String(item).split(","))
+              .map((item) => String(item))
               .map((item) => item.trim())
               .filter(Boolean)
               .join(separator);
@@ -102,10 +65,10 @@ const PostJob = () => {
           title: j.title || "",
           employmentType: j.employmentType || "Full-time",
           experienceRequired: j.experienceRequired || "",
-          salaryMin: j.salaryRange?.min || "",
-          salaryMax: j.salaryRange?.max || "",
+          currency: j.salaryRange?.currency || "USD",
+          salaryMin: j.salaryRange?.min ?? "",
+          salaryMax: j.salaryRange?.max ?? "",
 
-          // FIXED
           skills: normalizeToString(j.skills),
 
           description: j.description || "",
@@ -132,10 +95,11 @@ const PostJob = () => {
       })
       .catch((err) => {
         console.error(err);
-        toast.error("Failed to load job");
-      });
-  }
-}, [id, isEdit]);
+        if (active) { toast.error("Failed to load job"); navigate("/employer/jobs", { replace: true }); }
+      }).finally(() => { if (active) setFetching(false); });
+  } else { setForm(emptyForm()); setFetching(false); }
+  return () => { active = false; };
+}, [id, isEdit, userId, navigate]);
 
 const hc = (e) => {
   setForm((prev) => ({
@@ -148,6 +112,8 @@ const handleSubmit = async (e) => {
 
   e.preventDefault();
 
+  if (fetching || loading) return;
+  if (form.salaryMin !== "" && form.salaryMax !== "" && Number(form.salaryMax) < Number(form.salaryMin)) { toast.error("Maximum salary must be at least the minimum salary"); return; }
   setLoading(true);
 
   try {
@@ -155,7 +121,6 @@ const handleSubmit = async (e) => {
     const payload = {
       ...form,
 
-      // IMPORTANT FIX
       skills: form.skills.trim(),
 
       responsibilities: form.responsibilities.trim(),
@@ -290,7 +255,7 @@ const handleSubmit = async (e) => {
                   </p>
                 </div>
                 <div>
-                  <label className={lc}>Min Salary(INR)</label>
+                  <label className={lc}>Min Salary ({form.currency})</label>
                   <input
                     name="salaryMin"
                     type="number"
@@ -298,12 +263,11 @@ const handleSubmit = async (e) => {
                     onChange={hc}
                     className={ic}
                     placeholder="Per Month"
-                    required={!!form.salaryMax}
-                    min={8000}
+                    min={0} step="0.01"
                   />
                 </div>
                 <div>
-                  <label className={lc}>Max Salary (INR)</label>
+                  <label className={lc}>Max Salary ({form.currency})</label>
                   <input
                     name="salaryMax"
                     type="number"
@@ -311,12 +275,13 @@ const handleSubmit = async (e) => {
                     onChange={hc}
                     className={ic}
                     placeholder="Per Month"
-                    required={!!form.salaryMin}
-                    min={form.salaryMin ? Number(form.salaryMin) + 1000 : 9000}
+                    min={form.salaryMin || 0} step="0.01"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className={lc}>Application Deadline</label>
+                  <label className={lc}>Salary Currency (ISO 4217 code)</label>
+                  <input name="currency" value={form.currency} onChange={e => setForm(p => ({ ...p, currency: e.target.value.toUpperCase() }))} maxLength={3} pattern="[A-Z]{3}" required className={ic} />
+                  <label className={lc + " mt-4"}>Application Deadline</label>
                   <input
                     name="deadline"
                     type="date"
@@ -382,7 +347,7 @@ const handleSubmit = async (e) => {
             <div className="flex gap-3">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || fetching}
                 className="btn-primary flex items-center gap-2"
               >
                 {loading ? (

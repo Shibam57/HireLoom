@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, ExternalLink } from 'lucide-react';
 import EmployeeSidebar from '../../components/employee/Sidebar';
-import { applicationsAPI } from '../../services/api';
+import { getAllMyApplications } from '../../services/api';
 import { toast } from 'react-toastify';
 
 const MyApplications = () => {
@@ -11,7 +11,9 @@ const MyApplications = () => {
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
-    applicationsAPI.getMyApplications({ limit:50 }).then(r => setApps(r.data.applications)).catch(()=>toast.error('Failed to load')).finally(()=>setLoading(false));
+    let active = true;
+    getAllMyApplications().then(apps => { if (active) setApps(apps); }).catch(() => { if (active) toast.error("Failed to load applications"); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const filtered = filter ? apps.filter(a=>a.status===filter) : apps;
@@ -45,7 +47,7 @@ const MyApplications = () => {
                   </div>
                   <div className="flex flex-col items-end gap-2 flex-shrink-0">
                     {a.resume?.url && <a href={a.resume.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-gray-500 hover:text-blue-600"><FileText className="w-3.5 h-3.5"/>Resume</a>}
-                    <Link to={'/employee/jobs/' + a.job?._id} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"><ExternalLink className="w-3.5 h-3.5"/>View Job</Link>
+                    {a.job?._id && <Link to={'/employee/jobs/' + a.job._id} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"><ExternalLink className="w-3.5 h-3.5"/>View Job</Link>}
                   </div>
                 </div>
                 {a.status !== 'Pending' && (

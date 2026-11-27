@@ -1,9 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { Briefcase } from "lucide-react";
 import { BriefcaseBusiness } from "lucide-react";
-import { Network } from "lucide-react";
 import {
   LayoutDashboard,
   Search,
@@ -13,7 +11,6 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Zap,
 } from "lucide-react";
 import { logoutUser } from "../../redux/slices/authSlice";
 import { toast } from "react-toastify";
@@ -34,14 +31,15 @@ const EmployeeSidebar = () => {
   const { user } = useSelector((s) => s.auth);
 
   const handleLogout = async () => {
-    await dispatch(logoutUser());
-    toast.success("Logged out");
+    const result = await dispatch(logoutUser());
+    if (result.payload) toast.success("Logged out");
+    else toast.warning("Signed out locally; server logout could not be confirmed.");
     navigate("/login");
   };
 
   return (
     <aside
-      className={`sidebar transition-all duration-300 ${collapsed ? "w-16" : "w-64"}`}
+      className={`sidebar transition-all duration-300 ${collapsed ? "sidebar-collapsed w-16" : "w-64"}`}
     >
       <div className="flex items-center justify-between p-4 border-b border-gray-700">
         {!collapsed && (
@@ -53,6 +51,7 @@ const EmployeeSidebar = () => {
         )}
         <button
           onClick={() => setCollapsed(!collapsed)}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed}
           className="p-1.5 rounded-lg hover:bg-gray-700 text-gray-400 hover:text-white transition-colors"
         >
           {collapsed ? (
@@ -82,7 +81,7 @@ const EmployeeSidebar = () => {
             <Link
               key={path}
               to={path}
-              title={collapsed ? label : ""}
+              title={label} aria-label={label} aria-current={active ? "page" : undefined}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-sm font-medium ${active ? "bg-purple-600 text-white" : "text-gray-400 hover:bg-gray-700 hover:text-white"}`}
             >
               <Icon className="w-5 h-5 flex-shrink-0" />
@@ -93,7 +92,7 @@ const EmployeeSidebar = () => {
       </nav>
       <div className="p-3 border-t border-gray-700">
         <button
-          onClick={handleLogout}
+          onClick={handleLogout} aria-label="Logout"
           className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-gray-400 hover:bg-red-900/50 hover:text-red-400 transition-colors text-sm font-medium"
         >
           <LogOut className="w-5 h-5 flex-shrink-0" />

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Download, Brain } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import EmployerSidebar from "../../components/employer/Sidebar";
 import { applicationsAPI, jobsAPI } from "../../services/api";
+import Pagination from "../../components/common/Pagination";
 import { toast } from "react-toastify";
 
 const JobApplicants = () => {
@@ -11,37 +12,45 @@ const JobApplicants = () => {
   const [job, setJob] = useState(null);
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ pages: 0, total: 0 });
+  const sequence = useRef(0);
   const [sort, setSort] = useState("-atsScore");
   const [selected, setSelected] = useState(null);
+  const [updating, setUpdating] = useState(false);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    const request = ++sequence.current;
+    setLoading(true); setLoadError(false);
     try {
       const [jRes, aRes] = await Promise.all([
         jobsAPI.getJob(jobId),
-        applicationsAPI.getJobApplications(jobId, { sort }),
+        applicationsAPI.getJobApplications(jobId, { sort, page, limit: 20 }),
       ]);
+      if (request !== sequence.current) return;
       setJob(jRes.data.job);
-      setApps(aRes.data.applications);
+      setApps(aRes.data.applications); setPagination(aRes.data.pagination);
+      setSelected(previous => aRes.data.applications.find(a => a._id === previous?._id) || null);
     } catch {
-      toast.error("Failed to load");
+      if (request === sequence.current) { setLoadError(true); setApps([]); setJob(null); setSelected(null); }
     } finally {
-      setLoading(false);
+      if (request === sequence.current) setLoading(false);
     }
-  };
+  }, [page, sort, jobId]);
 
-  useEffect(() => {
-    fetchData();
-  }, [sort]);
+  useEffect(() => { fetchData(); return () => { sequence.current++; }; }, [fetchData]);
 
   const updateStatus = async (id, status) => {
+    if (updating) return;
+    setUpdating(true);
     try {
       await applicationsAPI.updateStatus(id, { status });
       toast.success("Updated");
-      fetchData();
-      if (selected?._id === id) setSelected({ ...selected, status });
+      await fetchData();
     } catch {
       toast.error("Failed");
-    }
+    } finally { setUpdating(false); }
   };
 
   const sb = (s) => {
@@ -80,12 +89,13 @@ const JobApplicants = () => {
           <div>
             <h1 className="text-2xl font-bold">Applicants: {job?.title}</h1>
             <p className="text-gray-500 text-sm mt-0.5">
-              {apps.length} applicant{apps.length !== 1 ? "s" : ""}
+              {pagination.total} applicant{pagination.total !== 1 ? "s" : ""}
             </p>
           </div>
         </div>
         <div className="flex gap-2 mb-6 items-center">
           <span className="text-sm text-gray-600 font-medium">Sort by:</span>
+          <button className="btn-secondary" onClick={fetchData} disabled={loading || updating}>Refresh</button>
           {[
             { v: "-atsScore", l: "ATS Score" },
             { v: "-semanticScore", l: "Semantic" },
@@ -94,7 +104,7 @@ const JobApplicants = () => {
           ].map(({ v, l }) => (
             <button
               key={v}
-              onClick={() => setSort(v)}
+              disabled={updating} onClick={() => { setSort(v); setPage(1); }}
               className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${sort === v ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
             >
               {l}
@@ -105,7 +115,7 @@ const JobApplicants = () => {
           <div className="flex justify-center py-12">
             <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
           </div>
-        ) : (
+        ) : loadError ? <div className="card">Could not load applicants. <button className="btn-secondary" onClick={fetchData}>Retry</button></div> : (
           <div className="grid lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-3">
               {apps.length === 0 ? (
@@ -126,17 +136,17 @@ const JobApplicants = () => {
                         </div>
                         <div>
                           <p className="font-semibold text-sm">
-                            {a.employee?.fullName}
+                            {a.employee?.fullName || a.applicantDetails?.fullName}
                           </p>
                           <p className="text-xs text-gray-500">
-                            {a.employee?.email}
+                            {a.employee?.email || a.applicantDetails?.email}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         {sb(a.status)}
                         <a
-                          href={a.resume?.url}
+                          aria-label="Download resume" href={a.resume?.url}
                           target="_blank"
                           rel="noreferrer"
                           className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-600"
@@ -145,7 +155,7 @@ const JobApplicants = () => {
                         </a>
                       </div>
                     </div>
-                    <div className="mt-3 grid grid-cols-3 gap-3">
+                    {a.analysisStatus === "pending" || a.analysisStatus === "failed" ? <p className="mt-3 text-sm text-gray-500">{a.analysisStatus === "pending" ? "Analysis pending — refresh to check again." : "Analysis unavailable"}</p> : <div className="mt-3 grid grid-cols-3 gap-3">
                       <div>
                         <p className="text-xs text-gray-500 mb-1">ATS Score</p>
                         <ScoreBar val={a.atsScore} color="bg-blue-500" />
@@ -161,7 +171,7 @@ const JobApplicants = () => {
                           color="bg-green-500"
                         />
                       </div>
-                    </div>
+                    </div>}
                   </div>
                 ))
               )}
@@ -173,18 +183,19 @@ const JobApplicants = () => {
                   AI Analysis
                 </h3> */}
                 <div className="space-y-4">
+                  <p className="text-xs text-gray-500">Analysis source: {selected.analysisSource === "resumeText" ? "Resume text" : "Candidate profile"}. Scores are screening aids, not hiring decisions.</p>
                   <div>
                     <p className="text-xs text-gray-500 mb-1 font-medium">
                       Applicant
                     </p>
                     <p className="font-semibold text-sm">
-                      {selected.employee?.fullName}
+                      {selected.employee?.fullName || selected.applicantDetails?.fullName}
                     </p>
                   </div>
                   {selected.analysisResult?.extractedSkills?.length > 0 && (
                     <div>
                       <p className="text-xs text-gray-500 mb-2 font-medium">
-                        Matched Skills
+                        Extracted Skills
                       </p>
                       <div className="flex flex-wrap gap-1">
                         {selected.analysisResult.extractedSkills.map((s) => (
@@ -228,7 +239,7 @@ const JobApplicants = () => {
                         (s) => (
                           <button
                             key={s}
-                            onClick={() => updateStatus(selected._id, s)}
+                            onClick={() => updateStatus(selected._id, s)} disabled={updating || selected.status === s}
                             className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${selected.status === s ? "bg-blue-600 text-white" : "bg-gray-50 text-gray-600 hover:bg-gray-100"}`}
                           >
                             {s}
@@ -242,6 +253,7 @@ const JobApplicants = () => {
             )}
           </div>
         )}
+      <Pagination page={page} pages={pagination.pages} onChange={setPage} disabled={loading || updating} />
       </main>
     </div>
   );

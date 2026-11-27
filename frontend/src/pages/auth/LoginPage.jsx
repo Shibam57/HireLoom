@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { loginUser, clearError } from "../../redux/slices/authSlice";
 import { toast } from "react-toastify";
-import { Zap, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { BriefcaseBusiness } from "lucide-react";
 
 const LoginPage = () => {
-  const [role, setRole] = useState("employee");
+  const [sp] = useSearchParams();
+  const [role, setRole] = useState(sp.get("role") === "employer" ? "employer" : "employee");
   const [showPass, setShowPass] = useState(false);
   const [form, setForm] = useState({ email: "", password: "" });
   const dispatch = useDispatch();
@@ -22,13 +23,13 @@ const LoginPage = () => {
   useEffect(() => {
     if (isAuthenticated)
       navigate("/" + userRole + "/dashboard", { replace: true });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userRole, navigate]);
   useEffect(() => {
     if (error) {
       toast.error(error);
       dispatch(clearError());
     }
-  }, [error]);
+  }, [error, dispatch]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -105,14 +106,7 @@ const LoginPage = () => {
                   )}
                 </button>
               </div>
-              <div className="flex justify-end">
-                  <p
-                    to="/forgot-password"
-                    className="text-blue-400 hover:text-blue-300 text-sm font-medium ml-40"
-                  >
-                    Forgot password?{" "}
-                  </p>
-                </div>
+              
             </div>
             <button
               type="submit"

@@ -1,17 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import {
-  Building2,
-  Mail,
-  Phone,
-  Globe,
-  MapPin,
   Lock,
   Save,
 } from "lucide-react";
 import EmployerSidebar from "../../components/employer/Sidebar";
 import { employerAPI } from "../../services/api";
-import { setUser } from "../../redux/slices/authSlice";
+import { setUser, logoutUser } from "../../redux/slices/authSlice";
 import { toast } from "react-toastify";
 
 const EmployerProfile = () => {
@@ -52,8 +47,8 @@ const EmployerProfile = () => {
       const res = await employerAPI.updateProfile(form);
       dispatch(setUser({ user: res.data.employer, role: "employer" }));
       toast.success("Profile updated");
-    } catch {
-      toast.error("Failed to update");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update");
     } finally {
       setSaving(false);
     }
@@ -68,7 +63,8 @@ const EmployerProfile = () => {
     setSaving(true);
     try {
       await employerAPI.changePassword(passForm);
-      toast.success("Password changed");
+      toast.success("Password changed. Please sign in again.");
+      await dispatch(logoutUser());
       setPassForm({
         currentPassword: "",
         newPassword: "",

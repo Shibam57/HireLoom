@@ -8,13 +8,8 @@ const ProtectedRoute = ({ role }) => {
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (role && userRole !== role) return <Navigate to={"/" + userRole + "/dashboard"} replace />;
 
-  // wrapping the outlet gives every protected page a soft entrance
-  // instead of popping in the instant auth resolves
-  return (
-    <div className="anim-fade-up">
-      <Outlet />
-    </div>
-  );
+  // Avoid a transformed wrapper around the fixed sidebar.
+  return <Outlet />;
 };
 
 export default ProtectedRoute;

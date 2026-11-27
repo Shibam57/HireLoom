@@ -3,7 +3,8 @@ import { useSelector, useDispatch } from "react-redux";
 import { Save, Upload, Plus, Trash2 } from "lucide-react";
 import EmployeeSidebar from "../../components/employee/Sidebar";
 import { employeeAPI } from "../../services/api";
-import { setUser } from "../../redux/slices/authSlice";
+import { setUser, logoutUser } from "../../redux/slices/authSlice";
+import { resumeError } from "../../utils/format";
 import { toast } from "react-toastify";
 
 const EmployeeProfile = () => {
@@ -58,8 +59,8 @@ const EmployeeProfile = () => {
       const res = await employeeAPI.updateProfile(data);
       dispatch(setUser({ user: res.data.employee, role: "employee" }));
       toast.success("Profile updated");
-    } catch {
-      toast.error("Failed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed");
     } finally {
       setSaving(false);
     }
@@ -70,15 +71,18 @@ const EmployeeProfile = () => {
       toast.error("Select a file first");
       return;
     }
+    const validation = resumeError(resumeFile);
+    if (validation) { toast.error(validation); return; }
     setSaving(true);
     const fd = new FormData();
     fd.append("resume", resumeFile);
     try {
       const res = await employeeAPI.uploadResume(fd);
+      dispatch(setUser({ user: { ...user, resume: res.data.resume }, role: "employee" }));
       toast.success("Resume uploaded");
       setResumeFile(null);
-    } catch {
-      toast.error("Upload failed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Upload failed");
     } finally {
       setSaving(false);
     }
@@ -93,7 +97,8 @@ const EmployeeProfile = () => {
     setSaving(true);
     try {
       await employeeAPI.changePassword(passForm);
-      toast.success("Password changed");
+      toast.success("Password changed. Please sign in again.");
+      await dispatch(logoutUser());
       setPassForm({
         currentPassword: "",
         newPassword: "",

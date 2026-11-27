@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { formatSalary, isJobOpen } from "../../utils/format";
 import { MapPin, Clock, Bookmark, Zap } from "lucide-react";
 
 /**
@@ -11,29 +12,13 @@ const JobCard = ({ job, onSave, isSaved, showMatch, index = 0 }) => {
   const navigate = useNavigate();
   const [justSaved, setJustSaved] = useState(false);
 
-  const fmt = (n) =>
-    n
-      ? new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: "INR",
-          maximumFractionDigits: 0,
-        }).format(n)
-      : null;
-
-  const salary =
-    job.salaryRange?.min && job.salaryRange?.max
-      ? fmt(job.salaryRange.min) + " - " + fmt(job.salaryRange.max)
-      : job.salaryRange?.min
-        ? fmt(job.salaryRange.min) + "+"
-        : null;
-
-  const handleSave = (e) => {
+  const salary = formatSalary(job.salaryRange);
+  const handleSave = async (e) => {
     e.stopPropagation();
-    onSave(job._id);
-    if (!isSaved) {
-      setJustSaved(true);
-      setTimeout(() => setJustSaved(false), 500);
-    }
+    if (justSaved) return;
+    setJustSaved(true);
+    try { await onSave(job._id); } finally { setJustSaved(false); }
+
   };
 
   return (
@@ -48,7 +33,7 @@ const JobCard = ({ job, onSave, isSaved, showMatch, index = 0 }) => {
       {/* left accent bar — reflects status, brightens on hover */}
       <span
         className={`absolute left-0 top-0 h-full w-[3px] transition-all duration-300
-          ${job.status === "Active" ? "bg-green-400 group-hover:bg-green-500" : "bg-gray-300"}
+          ${isJobOpen(job) ? "bg-green-400 group-hover:bg-green-500" : "bg-gray-300"}
           group-hover:w-[4px]`}
       />
 
@@ -120,7 +105,7 @@ const JobCard = ({ job, onSave, isSaved, showMatch, index = 0 }) => {
 
           {onSave && (
             <button
-              onClick={handleSave}
+              onClick={handleSave} disabled={justSaved}
               aria-label={isSaved ? "Remove from saved jobs" : "Save job"}
               className={`relative p-1.5 rounded-lg transition-all duration-200 active:scale-90
                 ${
@@ -149,8 +134,8 @@ const JobCard = ({ job, onSave, isSaved, showMatch, index = 0 }) => {
             year: "numeric",
           })}
         </span>
-        <span className={`badge ${job.status === "Active" ? "badge-green" : "badge-gray"}`}>
-          {job.status}
+        <span className={`badge ${isJobOpen(job) ? "badge-green" : "badge-gray"}`}>
+          {isJobOpen(job) ? "Active" : "Closed"}
         </span>
       </div>
     </div>

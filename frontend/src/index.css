@@ -21,3 +21,26 @@
 .page-wrapper { @apply ml-64 min-h-screen; }
 @media(max-width:768px) { .sidebar { @apply w-full h-auto relative; } .page-wrapper { @apply ml-0; } }
 ::-webkit-scrollbar { width:6px; } ::-webkit-scrollbar-track { @apply bg-gray-100; } ::-webkit-scrollbar-thumb { @apply bg-gray-300 rounded; }
+
+/* Keep the content aligned with the actual sidebar width. */
+.sidebar + .page-wrapper { min-width: 0; margin-left: 16rem; }
+.sidebar.sidebar-collapsed + .page-wrapper { margin-left: 4rem; }
+.sidebar nav { overflow-y: auto; }
+@media (max-width: 767px) {
+  .sidebar { position: relative; width: 100%; height: auto; }
+  .sidebar.sidebar-collapsed { width: 100%; }
+  .sidebar nav { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .sidebar nav > a { margin-top: 0; }
+  .sidebar + .page-wrapper, .sidebar.sidebar-collapsed + .page-wrapper { margin-left: 0; padding: 1rem; width: 100%; }
+  .flex:has(> .sidebar) { flex-direction: column; }
+  .page-wrapper .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+  .page-wrapper .col-span-2 { grid-column: auto; }
+  .page-wrapper .card { padding: 1rem; }
+  .page-wrapper table { min-width: 620px; }
+  .page-wrapper .overflow-hidden:has(> table) { overflow-x: auto; }
+}
+
+@media (max-width: 767px) {
+  .notification-popover { position: fixed; top: 1rem; right: 1rem; left: 1rem; width: auto; max-width: none; }
+  .page-wrapper .card > .flex.items-start.justify-between { flex-wrap: wrap; }
+}
