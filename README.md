@@ -2,6 +2,8 @@
 
 A full-stack recruitment platform with **semantic AI matching**, **ATS scoring**, **real-time notifications**, and role-based dashboards for Employers and Employees.
 
+Link: https://hireloom-frontend-ruup.onrender.com/ 
+
 ## 🚀 Features
 
 - **AI Semantic Matching** — Understands "Web Developer" ≈ "Full Stack Engineer"
