@@ -15,7 +15,6 @@ Create or edit a Render **Static Site** connected to the `main` branch:
 | Publish Directory | `build` |
 | Node version | 22.x (also declared in package.json and .nvmrc) |
 
-Add these environment variables to the static site before building (even if `.env` is absent from Git):
 
 
 Use the actual backend URL if it changes. Add a **Rewrite** (not a redirect) under Redirects/Rewrites: source `/*`, destination `/index.html`. This is required for React Router direct URLs and refreshes. Rebuild the static site whenever changing the frontend environment variables.
